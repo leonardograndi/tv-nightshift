@@ -5,28 +5,28 @@
 //   tv-nightshift            run as an agent (loop)
 //   tv-nightshift status     show Night Shift and display state
 //   tv-nightshift on|off     turn system Night Shift on/off
+//   tv-nightshift selftest   check the color math
 #import <Foundation/Foundation.h>
 #import <CoreGraphics/CoreGraphics.h>
 #import <objc/message.h>
 #import <dlfcn.h>
 #import <math.h>
+#import <assert.h>
 
-typedef struct { int hour; int minute; } NSTime;
-typedef struct { NSTime fromTime; NSTime toTime; } NSSchedule;
+// Layout of CoreBrightness' private status struct; only the first fields are read.
 typedef struct {
     BOOL active; BOOL enabled; BOOL sunSchedulePermitted; int mode;
-    NSSchedule schedule; unsigned long long disableFlags; BOOL available;
+    int schedule[4]; unsigned long long disableFlags; BOOL available;
 } BLStatus;
 
 static id client;
 
-static BOOL readStatus(BLStatus *s, float *strength) {
-    BOOL ok = ((BOOL(*)(id, SEL, BLStatus *))objc_msgSend)(client, sel_registerName("getBlueLightStatus:"), s);
+static void readStatus(BLStatus *s, float *strength) {
+    ((BOOL(*)(id, SEL, BLStatus *))objc_msgSend)(client, sel_registerName("getBlueLightStatus:"), s);
     ((BOOL(*)(id, SEL, float *))objc_msgSend)(client, sel_registerName("getStrength:"), strength);
-    return ok;
 }
 
-// Color temperature (K) -> RGB multipliers, normalized to 6500K (Tanner Helland's algorithm).
+// Color temperature (K) -> RGB multipliers (Tanner Helland's algorithm).
 static void kelvinToRGB(double k, double *r, double *g, double *b) {
     double t = k / 100.0, R, G, B;
     R = t <= 66 ? 255 : 329.698727446 * pow(t - 60, -0.1332047592);
@@ -37,6 +37,14 @@ static void kelvinToRGB(double k, double *r, double *g, double *b) {
 
 // Night Shift strength (0..1) -> temperature. 0 = 6500K, 1 = 2700K (close to the macOS slider).
 static double strengthToKelvin(float s) { return 6500.0 - fmax(0, fmin(1, s)) * 3800.0; }
+
+// Strength -> gamma multipliers, normalized so 6500K is neutral white.
+static void strengthToRGB(float s, double *rm, double *gm, double *bm) {
+    double r65, g65, b65, r, g, b;
+    kelvinToRGB(6500, &r65, &g65, &b65);
+    kelvinToRGB(strengthToKelvin(s), &r, &g, &b);
+    *rm = fmin(1, r / r65); *gm = fmin(1, g / g65); *bm = fmin(1, b / b65);
+}
 
 static void applyToDisplay(CGDirectDisplayID d, double rm, double gm, double bm) {
     CGGammaValue r[256], g[256], b[256];
@@ -54,12 +62,7 @@ static void syncDisplays(BOOL verbose) {
     BLStatus s = {0}; float strength = 0;
     readStatus(&s, &strength);
     double rm = 1, gm = 1, bm = 1;
-    if (s.enabled) {
-        double r65, g65, b65, r, g, b;
-        kelvinToRGB(6500, &r65, &g65, &b65);
-        kelvinToRGB(strengthToKelvin(strength), &r, &g, &b);
-        rm = fmin(1, r / r65); gm = fmin(1, g / g65); bm = fmin(1, b / b65);
-    }
+    if (s.enabled) strengthToRGB(strength, &rm, &gm, &bm);
     CGDirectDisplayID ids[16]; uint32_t n = 0;
     CGGetOnlineDisplayList(16, ids, &n);
     for (uint32_t i = 0; i < n; i++) {
@@ -74,18 +77,27 @@ static void syncDisplays(BOOL verbose) {
     }
 }
 
-static void reconfigured(CGDirectDisplayID d, CGDisplayChangeSummaryFlags f, void *u) {
-    if (!(f & kCGDisplayBeginConfigurationFlag))
-        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, NSEC_PER_SEC), dispatch_get_main_queue(), ^{ syncDisplays(NO); });
+static int selftest(void) {
+    double r, g, b, r2, g2, b2;
+    strengthToRGB(0, &r, &g, &b);
+    assert(fabs(r - 1) < 1e-9 && fabs(g - 1) < 1e-9 && fabs(b - 1) < 1e-9);  // strength 0 = neutral
+    strengthToRGB(0.5, &r, &g, &b);
+    assert(r == 1 && g < 1 && b < g);                                         // warm: red > green > blue
+    strengthToRGB(1, &r2, &g2, &b2);
+    assert(b2 < b && g2 < g);                                                 // stronger = warmer
+    puts("selftest ok");
+    return 0;
 }
 
 int main(int argc, const char *argv[]) {
     @autoreleasepool {
+        NSString *cmd = argc > 1 ? @(argv[1]) : @"";
+        if ([cmd isEqualToString:@"selftest"]) return selftest();
+
         if (!dlopen("/System/Library/PrivateFrameworks/CoreBrightness.framework/CoreBrightness", RTLD_NOW)) {
             fprintf(stderr, "CoreBrightness unavailable\n"); return 1;
         }
         client = [NSClassFromString(@"CBBlueLightClient") new];
-        NSString *cmd = argc > 1 ? @(argv[1]) : @"";
 
         if ([cmd isEqualToString:@"on"] || [cmd isEqualToString:@"off"]) {
             BOOL on = [cmd isEqualToString:@"on"];
@@ -100,7 +112,8 @@ int main(int argc, const char *argv[]) {
             return 0;
         }
 
-        CGDisplayRegisterReconfigurationCallback(reconfigured, NULL);
+        // ponytail: the 2 s poll also catches display reconnects/wake (gamma reset);
+        // add CGDisplayRegisterReconfigurationCallback if a 2 s delay ever matters.
         syncDisplays(NO);
         [NSTimer scheduledTimerWithTimeInterval:2.0 repeats:YES block:^(NSTimer *t) { syncDisplays(NO); }];
         [[NSRunLoop mainRunLoop] run];

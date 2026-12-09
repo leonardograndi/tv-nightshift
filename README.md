@@ -37,10 +37,7 @@ The TV needs no configuration, pairing or app.
 1. **Reads Night Shift** through `CBBlueLightClient`, a class in Apple's private `CoreBrightness` framework. That is the same source the Control Center uses. It gets whether Night Shift is enabled and its strength (0–1).
 2. **Converts strength to a color temperature**: `kelvin = 6500 − strength × 3800`. It turns that into RGB multipliers with Tanner Helland's blackbody approximation, normalized to 6500 K.
 3. **Applies a gamma table** to every **non-built-in** display with `CGSetDisplayTransferByTable` (public CoreGraphics API). The built-in display is left alone, since macOS already handles it.
-4. **Keeps it in sync**:
-   - It polls every 2 seconds.
-   - It re-applies only when the table on the display differs from the expected one.
-   - It re-applies after display reconfiguration (cable re-plugged, resolution change, wake from sleep).
+4. **Keeps it in sync** by polling every 2 seconds. It re-applies the table only when the one on the display differs from the expected one. That also covers macOS resetting it after a cable re-plug, resolution change or wake from sleep.
 
 > A gamma table lives only as long as the process that set it. That is why `tv-nightshift` runs as a `LaunchAgent` with `KeepAlive`. If the agent stops, the TV reverts to neutral colors.
 
@@ -116,6 +113,7 @@ The TV follows within 2 seconds.
 tv-nightshift status   # Night Shift state, strength, Kelvin and the RGB applied to each external display
 tv-nightshift on       # turn system Night Shift on
 tv-nightshift off      # turn system Night Shift off
+tv-nightshift selftest # check the color math
 tv-nightshift          # run the agent in the foreground (what launchd runs)
 ```
 
@@ -156,7 +154,7 @@ display 2: Night Shift off (strength 0.50) -> RGB 1.00/1.00/1.00
 ## Project layout
 
 ```
-tv-nightshift.m   # the agent and CLI (Objective-C, ~110 lines)
+tv-nightshift.m   # the agent and CLI (Objective-C, ~120 lines)
 install.sh        # build + LaunchAgent install
 uninstall.sh      # removal
 assets/banner.png # README image

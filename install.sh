@@ -14,7 +14,6 @@ cat > "$PLIST" <<PL
   <key>ProgramArguments</key><array><string>$BIN</string></array>
   <key>RunAtLoad</key><true/>
   <key>KeepAlive</key><true/>
-  <key>ProcessType</key><string>Interactive</string>
   <key>StandardErrorPath</key><string>/tmp/tv-nightshift.log</string>
 </dict></plist>
 PL
