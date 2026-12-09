@@ -43,6 +43,6 @@ fastlane/Preview.html
 fastlane/screenshots/**/*.png
 fastlane/test_output
 
-# Binário compilado
+# Compiled binary
 tv-nightshift
 .DS_Store

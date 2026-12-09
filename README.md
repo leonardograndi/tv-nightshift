@@ -123,8 +123,8 @@ Example:
 
 ```
 $ tv-nightshift status
-Night Shift: enabled=1 active=1 força=0.50 (~4600K)
-tela 2 externa: RGB 1.00/0.86/0.77 (ok)
+Night Shift: enabled=1 active=1 strength=0.50 (~4600K)
+external display 2: RGB 1.00/0.86/0.77 (ok)
 ```
 
 ### Logs
@@ -136,11 +136,9 @@ tail -f /tmp/tv-nightshift.log
 Every change of state is logged:
 
 ```
-tela 2: Night Shift ativo (força 0.50) -> RGB 1.00/0.86/0.77
-tela 2: Night Shift inativo (força 0.50) -> RGB 1.00/1.00/1.00
+display 2: Night Shift on (strength 0.50) -> RGB 1.00/0.86/0.77
+display 2: Night Shift off (strength 0.50) -> RGB 1.00/1.00/1.00
 ```
-
-> CLI and log messages are currently in Portuguese.
 
 ---
 

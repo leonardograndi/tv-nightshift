@@ -1,10 +1,10 @@
-// tv-nightshift: espelha o Night Shift do macOS nas telas externas (TVs),
-// aplicando uma tabela de gama quente via CoreGraphics.
+// tv-nightshift: mirrors macOS Night Shift onto external displays (TVs)
+// by applying a warm gamma table through CoreGraphics.
 //
-// Uso:
-//   tv-nightshift            roda como agente (loop)
-//   tv-nightshift status     mostra estado do Night Shift e das telas
-//   tv-nightshift on|off     liga/desliga o Night Shift do sistema
+// Usage:
+//   tv-nightshift            run as an agent (loop)
+//   tv-nightshift status     show Night Shift and display state
+//   tv-nightshift on|off     turn system Night Shift on/off
 #import <Foundation/Foundation.h>
 #import <CoreGraphics/CoreGraphics.h>
 #import <objc/message.h>
@@ -26,7 +26,7 @@ static BOOL readStatus(BLStatus *s, float *strength) {
     return ok;
 }
 
-// Temperatura de cor (K) -> multiplicadores RGB, normalizado em 6500K (algoritmo de Tanner Helland).
+// Color temperature (K) -> RGB multipliers, normalized to 6500K (Tanner Helland's algorithm).
 static void kelvinToRGB(double k, double *r, double *g, double *b) {
     double t = k / 100.0, R, G, B;
     R = t <= 66 ? 255 : 329.698727446 * pow(t - 60, -0.1332047592);
@@ -35,7 +35,7 @@ static void kelvinToRGB(double k, double *r, double *g, double *b) {
     *r = fmin(fmax(R, 0), 255) / 255.0; *g = fmin(fmax(G, 0), 255) / 255.0; *b = fmin(fmax(B, 0), 255) / 255.0;
 }
 
-// Força do Night Shift (0..1) -> temperatura. 0 = 6500K, 1 = 2700K (próximo do slider do macOS).
+// Night Shift strength (0..1) -> temperature. 0 = 6500K, 1 = 2700K (close to the macOS slider).
 static double strengthToKelvin(float s) { return 6500.0 - fmax(0, fmin(1, s)) * 3800.0; }
 
 static void applyToDisplay(CGDirectDisplayID d, double rm, double gm, double bm) {
@@ -66,10 +66,10 @@ static void syncDisplays(BOOL verbose) {
         if (CGDisplayIsBuiltin(ids[i])) continue;
         if (!tableMatches(ids[i], rm, gm, bm)) {
             applyToDisplay(ids[i], rm, gm, bm);
-            NSLog(@"tela %u: Night Shift %@ (força %.2f) -> RGB %.2f/%.2f/%.2f",
-                  ids[i], s.enabled ? @"ativo" : @"inativo", strength, rm, gm, bm);
+            NSLog(@"display %u: Night Shift %@ (strength %.2f) -> RGB %.2f/%.2f/%.2f",
+                  ids[i], s.enabled ? @"on" : @"off", strength, rm, gm, bm);
         } else if (verbose) {
-            printf("tela %u externa: RGB %.2f/%.2f/%.2f (ok)\n", ids[i], rm, gm, bm);
+            printf("external display %u: RGB %.2f/%.2f/%.2f (ok)\n", ids[i], rm, gm, bm);
         }
     }
 }
@@ -82,7 +82,7 @@ static void reconfigured(CGDirectDisplayID d, CGDisplayChangeSummaryFlags f, voi
 int main(int argc, const char *argv[]) {
     @autoreleasepool {
         if (!dlopen("/System/Library/PrivateFrameworks/CoreBrightness.framework/CoreBrightness", RTLD_NOW)) {
-            fprintf(stderr, "CoreBrightness indisponível\n"); return 1;
+            fprintf(stderr, "CoreBrightness unavailable\n"); return 1;
         }
         client = [NSClassFromString(@"CBBlueLightClient") new];
         NSString *cmd = argc > 1 ? @(argv[1]) : @"";
@@ -90,12 +90,12 @@ int main(int argc, const char *argv[]) {
         if ([cmd isEqualToString:@"on"] || [cmd isEqualToString:@"off"]) {
             BOOL on = [cmd isEqualToString:@"on"];
             ((BOOL(*)(id, SEL, BOOL))objc_msgSend)(client, sel_registerName("setEnabled:"), on);
-            printf("Night Shift %s\n", on ? "ligado" : "desligado");
+            printf("Night Shift %s\n", on ? "on" : "off");
             return 0;
         }
         if ([cmd isEqualToString:@"status"]) {
             BLStatus s = {0}; float st = 0; readStatus(&s, &st);
-            printf("Night Shift: enabled=%d active=%d força=%.2f (~%.0fK)\n", s.enabled, s.active, st, strengthToKelvin(st));
+            printf("Night Shift: enabled=%d active=%d strength=%.2f (~%.0fK)\n", s.enabled, s.active, st, strengthToKelvin(st));
             syncDisplays(YES);
             return 0;
         }

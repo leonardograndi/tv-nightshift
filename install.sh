@@ -1,5 +1,5 @@
 #!/bin/zsh
-# Compila e instala o tv-nightshift como LaunchAgent (inicia no login).
+# Builds and installs tv-nightshift as a LaunchAgent (starts at login).
 set -e
 cd "$(dirname "$0")"
 BIN="$HOME/.local/bin/tv-nightshift"
@@ -20,4 +20,4 @@ cat > "$PLIST" <<PL
 PL
 launchctl bootout "gui/$(id -u)/local.tv-nightshift" 2>/dev/null || true
 launchctl bootstrap "gui/$(id -u)" "$PLIST"
-echo "instalado: $BIN (agente local.tv-nightshift)"
+echo "installed: $BIN (agent local.tv-nightshift)"
