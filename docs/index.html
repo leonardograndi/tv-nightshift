@@ -1,0 +1,228 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>tv-nightshift: Night Shift for your TV</title>
+<meta name="description" content="Mirror macOS Night Shift onto your TV and external displays. Zero config, one install script.">
+<meta property="og:title" content="tv-nightshift: Night Shift for your TV">
+<meta property="og:description" content="Mirror macOS Night Shift onto your TV and external displays.">
+<meta property="og:image" content="https://leonardograndi.github.io/tv-nightshift/banner.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#0c1d4a">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 8 8' shape-rendering='crispEdges'%3E%3Cpath fill='%23ffcf6b' d='M2 0h3v1H2zM1 1h2v1H1zM0 2h2v4H0zM1 6h2v1H1zM2 7h3v1H2z'/%3E%3C/svg%3E">
+<style>
+@font-face { font-family: "Silkscreen"; src: url(fonts/Silkscreen-Bold.ttf) format("truetype"); font-weight: 700; font-display: swap; }
+@font-face { font-family: "VT323"; src: url(fonts/VT323-Regular.ttf) format("truetype"); font-display: swap; }
+@property --warm { syntax: "<number>"; inherits: true; initial-value: 0; }
+:root {
+  --text: #fff4e6; --muted: #e6cfc0; --sun: #ffcf6b; --ember: #ff8a3d; --deep: #120c22;
+  --ok: #9dffb8; --bad: #ff9aa8;
+}
+* { box-sizing: border-box; }
+html { color: var(--text); font: 26px/1.3 "VT323", ui-monospace, monospace; background: var(--deep); -webkit-font-smoothing: none; }
+body { margin: 0; overflow-x: hidden; }
+::selection { background: var(--sun); color: var(--deep); }
+:focus-visible { outline: 4px dashed var(--sun); outline-offset: 4px; }
+a { color: var(--sun); text-underline-offset: 5px; }
+code { font: inherit; color: var(--sun); }
+
+/* The page itself does Night Shift: the sky warms from 6500K blue to ember as you scroll. */
+.sky { position: fixed; inset: 0; z-index: -2;
+  background: linear-gradient(to bottom,
+    color-mix(in srgb, #0c1d4a calc(100% - var(--warm) * 100%), #2b0f2e),
+    color-mix(in srgb, #2b5aa8 calc(100% - var(--warm) * 100%), #c4482a) 70%,
+    color-mix(in srgb, #7fb3ff calc(100% - var(--warm) * 100%), #ffb15a));
+  animation: warm linear both; animation-timeline: scroll(root); }
+@keyframes warm { from { --warm: 0; } to { --warm: 1; } }
+.stars { position: fixed; inset: 0 0 40% 0; z-index: -1; pointer-events: none;
+  background-image: linear-gradient(#fff, #fff), linear-gradient(#fff, #fff), linear-gradient(#ffe7b0, #ffe7b0);
+  background-size: 3px 3px; background-repeat: no-repeat;
+  background-position: 12% 18%, 47% 9%, 81% 24%; }
+.stars::before, .stars::after { content: ""; position: absolute; inset: 0;
+  background-image: radial-gradient(#fff 1.2px, transparent 1.6px); background-size: 170px 130px; opacity: .45; }
+.stars::after { background-size: 260px 210px; background-position: 70px 40px; opacity: .3; }
+
+h1, h2, h3, .btn, .chip { font-family: "Silkscreen", monospace; font-weight: 700; letter-spacing: 0; }
+.wrap { width: min(1180px, 100% - 48px); margin: 0 auto; }
+
+header .wrap { display: flex; justify-content: space-between; align-items: center; padding: 26px 0; font-size: 24px; }
+.brand { font-family: "Silkscreen"; font-weight: 700; font-size: 20px; color: var(--text); text-decoration: none; }
+header nav { display: flex; gap: 26px; }
+header nav a { color: var(--muted); text-decoration: none; } header nav a:hover { color: var(--sun); }
+
+.hero { display: grid; grid-template-columns: 1.1fr 1fr; gap: 48px; align-items: end; padding: 56px 0 0; min-height: 78vh; }
+.hero h1 { font-size: clamp(44px, 7vw, 96px); line-height: .95; margin: 0 0 28px; text-wrap: balance; }
+.hero h1 span { color: var(--sun); display: block; }
+.hero p { font-size: 30px; max-width: 30ch; color: var(--muted); margin: 0 0 32px; }
+.btns { display: flex; gap: 18px; flex-wrap: wrap; margin-bottom: 72px; }
+.btn { font-size: 18px; padding: 16px 22px; text-decoration: none; color: var(--deep); background: var(--sun); border: 0; cursor: pointer;
+  clip-path: polygon(0 6px, 6px 6px, 6px 0, calc(100% - 6px) 0, calc(100% - 6px) 6px, 100% 6px, 100% calc(100% - 6px), calc(100% - 6px) calc(100% - 6px), calc(100% - 6px) 100%, 6px 100%, 6px calc(100% - 6px), 0 calc(100% - 6px)); }
+.btn:hover { background: #ffe09a; }
+.btn.alt { background: rgba(255,244,230,.12); color: var(--text); }
+.btn.alt:hover { background: rgba(255,244,230,.22); }
+
+/* TV on the ground */
+.tvset { align-self: end; }
+.tvbox { background: #1a1424; padding: 16px; border: 6px solid #2c2340; }
+.tvbox canvas { display: block; width: 100%; aspect-ratio: 16/9; image-rendering: pixelated; }
+.legs { display: flex; justify-content: space-between; padding: 0 18%; }
+.legs i { width: 14px; height: 18px; background: #2c2340; }
+.panel { display: flex; gap: 16px; align-items: center; flex-wrap: wrap; padding: 18px 0 0; }
+.chip { font-size: 15px; padding: 12px 16px; border: 0; cursor: pointer; background: #2c2340; color: #9cc4ff; min-width: 200px; text-align: left; }
+.chip[aria-pressed="true"] { background: var(--ember); color: var(--deep); }
+.chip::after { content: " · OFF"; } .chip[aria-pressed="true"]::after { content: " · ON"; }
+.panel label { flex: 1; min-width: 200px; display: flex; gap: 12px; align-items: center; }
+input[type=range] { flex: 1; accent-color: var(--sun); }
+input[type=range]:disabled { opacity: .4; }
+.readout { width: 100%; color: var(--muted); font-size: 22px; margin: 6px 0 0; }
+
+/* pixel ground strip */
+.ground { height: 48px; margin-top: -2px; position: relative;
+  background:
+    linear-gradient(to bottom, #3b2a3f 0 8px, transparent 8px),
+    repeating-linear-gradient(90deg, #2a1d30 0 16px, #241a2b 16px 32px); }
+.ground.rise { background:
+  linear-gradient(to bottom, transparent 0 16px, #3b2a3f 16px 24px, #2a1d30 24px); }
+
+section { padding: 112px 0; }
+.dark { background: rgba(18, 10, 24, .72); }
+section:not(.dark) { background: rgba(18, 10, 24, .45); }
+h2 { font-size: clamp(30px, 4vw, 48px); line-height: 1.05; margin: 0 0 40px; text-wrap: balance; max-width: 18ch; }
+
+/* level map */
+.level { display: grid; grid-template-columns: repeat(3, 1fr); align-items: start; gap: 0; }
+.step { padding: 0 32px 0 0; }
+.block { height: var(--h); margin-top: calc(96px - var(--h)); background: var(--sun); margin-bottom: 22px; position: relative;
+  background-image: linear-gradient(rgba(0,0,0,.15) 0 0); background-size: 100% 8px; background-repeat: no-repeat; background-position: bottom; }
+.step:nth-child(1) .block { --h: 32px; } .step:nth-child(2) .block { --h: 64px; background-color: var(--ember); } .step:nth-child(3) .block { --h: 96px; background-color: #e2552d; }
+.step h3 { font-size: 20px; margin: 0 0 10px; }
+.step p { margin: 0; color: var(--muted); max-width: 28ch; }
+
+.split { display: grid; grid-template-columns: 1fr 1fr; gap: 64px; }
+.split h3 { font-size: 18px; margin: 0 0 18px; }
+.yes h3 { color: var(--ok); } .nope h3 { color: var(--bad); }
+.split ul { list-style: none; padding: 0; margin: 0; }
+.split li { padding: 14px 0; border-top: 3px dotted rgba(255,244,230,.25); }
+.split li small { display: block; color: var(--muted); font-size: 22px; }
+
+.terminal { background: #0e0a14; padding: 28px 32px; border-left: 0; }
+.terminal pre { margin: 0 0 20px; font: 28px/1.5 "VT323", monospace; overflow-x: auto; }
+.terminal .p { color: var(--ember); user-select: none; }
+.note { color: var(--muted); margin-top: 24px; max-width: 60ch; }
+
+.hood { display: grid; grid-template-columns: 1.2fr 1fr; gap: 64px; }
+.hood p { color: var(--muted); max-width: 56ch; margin: 0 0 18px; }
+.caution { background: #2b1410; padding: 28px; outline: 4px solid var(--ember); outline-offset: -4px; }
+.caution h3 { font-size: 16px; color: var(--ember); margin: 0 0 12px; }
+.caution p { color: var(--text); margin: 0; }
+
+footer { background: #0e0a14; padding: 40px 0 56px; color: var(--muted); font-size: 22px; }
+footer .wrap { display: flex; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
+
+@media (max-width: 880px) {
+  header nav { display: none; }
+  .hero, .split, .hood, .level { grid-template-columns: 1fr; }
+  .hero { min-height: 0; } .btns { margin-bottom: 40px; }
+  .level { gap: 36px; } section { padding: 72px 0; }
+  .block { margin-top: 0; }
+  .terminal { padding: 22px 20px; }
+  .terminal pre { white-space: pre-wrap; word-break: break-all; font-size: 24px; }
+}
+@media (prefers-reduced-motion: reduce) { .sky { animation: none; --warm: .35; } }
+</style>
+</head>
+<body>
+<div class="sky" aria-hidden="true"></div>
+<div class="stars" aria-hidden="true"></div>
+<header>
+  <div class="wrap">
+    <a class="brand" href="#top">tv-nightshift</a>
+    <nav><a href="#how">How</a><a href="#compat">Compatibility</a><a href="#install">Install</a><a href="https://github.com/leonardograndi/tv-nightshift">GitHub</a></nav>
+  </div>
+</header>
+
+<main id="top">
+  <div class="wrap hero">
+    <div>
+      <h1>Warm up <span>the big screen.</span></h1>
+      <p>macOS Night Shift skips the TV plugged into your Mac. tv-nightshift copies it over: same switch, same slider, same schedule.</p>
+      <div class="btns">
+        <a class="btn" href="#install">Start game</a>
+        <a class="btn alt" href="https://github.com/leonardograndi/tv-nightshift">Source</a>
+      </div>
+    </div>
+    <div class="tvset" data-nightshift-demo>
+      <div class="tvbox"><canvas aria-label="Pixel-art Mac desktop shown on a TV; its colors warm up when Night Shift is on"></canvas></div>
+      <div class="legs" aria-hidden="true"><i></i><i></i></div>
+      <div class="panel">
+        <button class="chip" type="button" data-toggle aria-pressed="true">NIGHT SHIFT</button>
+        <label>Warmth <input type="range" min="0" max="100" value="50" data-strength></label>
+        <p class="readout" aria-live="polite">TV receives <span data-readout style="white-space:nowrap"></span></p>
+      </div>
+    </div>
+  </div>
+  <div class="ground" aria-hidden="true"></div>
+
+  <section id="how" class="dark">
+    <div class="wrap">
+      <h2>One loop, every 2 seconds</h2>
+      <div class="level">
+        <div class="step"><div class="block"></div><h3>Read Night Shift</h3><p>On or off, and how strong. Your schedule comes along for free.</p></div>
+        <div class="step"><div class="block"></div><h3>Pick a warmth</h3><p>6500K at zero, down to about 2700K at full strength.</p></div>
+        <div class="step"><div class="block"></div><h3>Tint the TV</h3><p>A warm gamma table on every external display. The built-in screen stays with macOS.</p></div>
+      </div>
+    </div>
+  </section>
+
+  <section id="compat">
+    <div class="wrap">
+      <h2>Works with your setup?</h2>
+      <div class="split">
+        <div class="yes"><h3>Power-ups</h3><ul>
+          <li>Any Mac with Night Shift<small>Apple Silicon or Intel, macOS 10.12.4+. Tested on M5, macOS 26.7.</small></li>
+          <li>HDMI, DisplayPort, USB-C, Thunderbolt<small>Passive adapters and pass-through docks too.</small></li>
+          <li>Any TV or monitor brand<small>Tested on a Samsung Crystal UHD 2023.</small></li>
+        </ul></div>
+        <div class="nope"><h3>Traps</h3><ul>
+          <li>AirPlay and Sidecar<small>Virtual displays ignore gamma tables.</small></li>
+          <li>DisplayLink adapters<small>Their drivers create virtual displays.</small></li>
+          <li>Apps running on the TV<small>They never pass through your Mac.</small></li>
+        </ul></div>
+      </div>
+    </div>
+  </section>
+
+  <section id="install" class="dark">
+    <div class="wrap">
+      <h2>Install in one paste</h2>
+      <div class="terminal">
+<pre id="cmd"><span class="p">$ </span>git clone https://github.com/leonardograndi/tv-nightshift.git
+<span class="p">$ </span>cd tv-nightshift
+<span class="p">$ </span>./install.sh</pre>
+        <button class="btn" type="button" data-copy="#cmd">Copy</button>
+      </div>
+      <p class="note">Needs Xcode Command Line Tools (<code>xcode-select --install</code>). Starts at every login. Remove it with <code>./uninstall.sh</code>.</p>
+    </div>
+  </section>
+
+  <section id="hood">
+    <div class="wrap hood">
+      <div>
+        <h2>Under the hood</h2>
+        <p>Night Shift state comes from <code>CBBlueLightClient</code> in CoreBrightness. Strength becomes RGB multipliers through Tanner Helland's blackbody curve, normalized to 6500K.</p>
+        <p>The tint is a gamma table set with <code>CGSetDisplayTransferByTable</code>. Gamma tables die with their process, so a <code>LaunchAgent</code> keeps it alive. About 120 lines of Objective-C, MIT licensed.</p>
+      </div>
+      <div class="caution">
+        <h3>Watch out</h3>
+        <p>CoreBrightness is a private Apple framework. A future macOS can change it; then the TV stays neutral and <code>tv-nightshift status</code> shows wrong values. The color output uses only public CoreGraphics APIs.</p>
+      </div>
+    </div>
+  </section>
+</main>
+<footer>
+  <div class="wrap"><span>tv-nightshift v1.0.0 &middot; MIT License</span><a href="https://github.com/leonardograndi/tv-nightshift">github.com/leonardograndi/tv-nightshift</a></div>
+</footer>
+<script src="demo.js"></script>
+</body>
+</html>
