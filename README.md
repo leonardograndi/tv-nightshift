@@ -164,4 +164,4 @@ assets/banner.png # README image
 
 ## License
 
-No license has been chosen yet. All rights reserved by the author until one is added.
+[MIT](LICENSE): free to use, modify and redistribute.
