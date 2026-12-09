@@ -2,9 +2,9 @@
   <img src="assets/banner.png" alt="TV Night-Shift: a Mac with Night Shift on, connected by cable to a TV showing the same warm tint" width="720">
 </p>
 
-# tv-nightshift
+<h1 align="center">tv-nightshift</h1>
 
-**Mirror macOS Night Shift onto your TV or external display.**
+<p align="center"><b>Mirror macOS Night Shift onto your TV or external display.</b></p>
 
 macOS Night Shift warms the colors of the built-in display at night. On many external screens, especially **TVs**, it has no effect. macOS flags them as televisions, and the Night Shift option does not appear for them in *System Settings → Displays*.
 
